@@ -19,11 +19,11 @@ npm install @file-type/av
 Here’s how to use this plugin with `file-type` to detect audio/video formats:
 
 ```js
-import { fileTypeFromFile } from 'file-type';
-import { detectAv } from '@file-type/av';
+import { fileTypeFromFile } from "file-type";
+import { detectAv } from "@file-type/av";
 
-const fileType = await fileTypeFromFile('example.mka', {
-  customDetectors: [detectAv]
+const fileType = await fileTypeFromFile("example.mka", {
+	customDetectors: [detectAv],
 });
 
 console.log(JSON.stringify(fileType, null, 2));
@@ -34,20 +34,24 @@ console.log(JSON.stringify(fileType, null, 2));
 ## Supported Media Formats
 
 ### Matroska
+
 - `audio/matroska` – `.mka`
 - `video/matroska` – `.mkv`
 
 ### MP4
+
 - `audio/mp4` – `.m4a`
 - `video/mp4` – `.mp4`
 
 ### Ogg
+
 - `audio/ogg; codecs=opus` – `.opus` (Opus)
 - `audio/ogg; codecs=speex` – `.spx` (Speex)
 - `audio/ogg; codecs=vorbis` – `.ogg` (Vorbis)
 - `video/ogg` – `.ogv` (Theora)
 
 ### WebM
+
 - `audio/webm` – `.webm`
 - `video/webm` – `.webm`
 

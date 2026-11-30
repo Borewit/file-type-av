@@ -13,6 +13,7 @@
 		"clean": "del-cli lib/**/*.js lib/**/*.js.map lib/**/*.d.ts src/**/*.d.ts",
 		"compile": "tsc -p lib",
 		"lint:ts": "biome check",
+		"lint:ts:fix": "biome check --write",
 		"build": "npm run clean && npm run compile",
 		"test": "mocha",
 		"test:dependabot": "node .github/scripts/dependabot/classify.test.cjs",
@@ -25,7 +26,7 @@
 	},
 	"license": "MIT",
 	"devDependencies": {
-		"@biomejs/biome": "2.5.15",
+		"@biomejs/biome": "2.6.9",
 		"@types/node": "^26.6.5",
 		"chai": "^6.3.0",
 		"del-cli": "^8.0.1",
