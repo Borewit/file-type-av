@@ -260,23 +260,42 @@ test("missing opposite labels are ignored while permission errors fail", async (
 	);
 });
 
-test("repository lockfile distinguishes shared runtime packages from tooling", () => {
-	const base = {
-		manifest: require("../../../package.json"),
-		lock: require("../../../package-lock.json"),
+test("shared development dependencies can become development-only", () => {
+	const sharedRuntime = fixture().base;
+	sharedRuntime.manifest.devDependencies.shared = "^1";
+	sharedRuntime.lock.packages[""].devDependencies.shared = "^1";
+	sharedRuntime.lock.packages["node_modules/runtime"].dependencies = {
+		shared: "^1",
 	};
-	for (const [name, expected] of [
-		["mocha", "dev-dependencies"],
-		["music-metadata", "dependencies"],
-		["file-type", "dependencies"],
-	]) {
-		const input = {
-			base,
-			head: structuredClone(base),
-			dependencyNames: [name],
-			files: ["package-lock.json"],
-		};
-		input.head.lock.packages[`node_modules/${name}`].version = "99.0.0";
-		assert.equal(classify(input), expected);
+	const developmentOnly = structuredClone(sharedRuntime);
+	delete developmentOnly.lock.packages["node_modules/runtime"].dependencies;
+	developmentOnly.lock.packages["node_modules/shared"].dev = true;
+
+	// Do not depend on the checkout's changing transitive dependency graph.
+	for (const base of [sharedRuntime, developmentOnly]) {
+		for (const [name, expected] of [
+			["mocha", "dev-dependencies"],
+			["runtime", "dependencies"],
+			["shared", base === sharedRuntime ? "dependencies" : "dev-dependencies"],
+		]) {
+			const input = {
+				base,
+				head: structuredClone(base),
+				dependencyNames: [name],
+				files: ["package-lock.json"],
+			};
+			bump(input, name);
+			assert.equal(classify(input), expected);
+		}
 	}
+
+	assert.equal(
+		classify({
+			base: sharedRuntime,
+			head: developmentOnly,
+			dependencyNames: ["shared"],
+			files: ["package-lock.json"],
+		}),
+		"dependencies",
+	);
 });
