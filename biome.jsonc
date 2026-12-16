@@ -59,7 +59,7 @@
 	},
 	"overrides": [
 		{
-			"includes": ["test/**/*", ".github/scripts/dependabot/*.test.cjs"],
+			"includes": ["test/**/*"],
 			"linter": {
 				"rules": {
 					"correctness": {

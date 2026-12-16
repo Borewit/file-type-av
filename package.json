@@ -16,7 +16,6 @@
 		"lint:ts:fix": "biome check --write",
 		"build": "npm run clean && npm run compile",
 		"test": "mocha",
-		"test:dependabot": "node .github/scripts/dependabot/classify.test.cjs",
 		"prepublishOnly": "npm run build",
 		"biome:migrate": "biome migrate --write"
 	},

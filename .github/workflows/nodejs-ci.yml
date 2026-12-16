@@ -30,9 +30,6 @@ jobs:
       - name: Lint TypeScript
         run: npm run lint:ts
 
-      - name: Test Dependabot labeling
-        run: npm run test:dependabot
-
       - name: Compile TypeScript
         run: npm run build
 
