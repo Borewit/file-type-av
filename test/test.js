@@ -37,6 +37,104 @@ describe("AV Detector", () => {
 			assert.strictEqual(type.ext, "mkv");
 			assert.strictEqual(type.mime, "video/matroska");
 		});
+
+		/**
+		 * Run the detector on a file and count how often the tokenizer skips data.
+		 * Without the SeekHead index, every Cluster costs a skip.
+		 * The index matters for files with only video: others are done once the tracks are read.
+		 */
+		async function detectCountingSkips(filename) {
+			const tokenizer = fromBuffer(await readFile(getSamplePath(filename)));
+			let skips = 0;
+			const ignore = tokenizer.ignore.bind(tokenizer);
+			tokenizer.ignore = (length) => {
+				++skips;
+				return ignore(length);
+			};
+			const type = await detectAv.detect(tokenizer);
+			return { type, skips, position: tokenizer.position };
+		}
+
+		it("stops reading once the tracks are known", async () => {
+			const { type, position } = await detectCountingSkips(
+				"SampleVideo_360x240_1mb.mkv",
+			);
+			assert.deepEqual(type, { ext: "mkv", mime: "video/matroska" });
+			assert.isBelow(position, 1024, "should not read any Cluster");
+		});
+
+		// Cut off halfway, so the SeekHead points past the end of the data
+		for (const filename of [
+			"many-clusters.mkv", // only video
+			"tracks-after-cluster.mkv", // audio and video
+		]) {
+			it(`truncated stream: ${filename}`, async () => {
+				const data = await readFile(getSamplePath(filename));
+				const half = data.subarray(0, data.length / 2);
+				assert.deepEqual(
+					await fileTypeFromStream(new Blob([half]).stream(), {
+						customDetectors: [detectAv],
+					}),
+					{ ext: "mkv", mime: "video/matroska" },
+				);
+			});
+		}
+
+		// many-clusters.mkv has only video, so it is read further after the tracks
+		for (const name of ["AbortError", "Error"]) {
+			it(`rejects when reading fails after the tracks: ${name}`, async () => {
+				const tokenizer = fromBuffer(
+					await readFile(getSamplePath("many-clusters.mkv")),
+				);
+				const failure = Object.assign(new Error("Read failed"), { name });
+				const ignore = tokenizer.ignore.bind(tokenizer);
+				tokenizer.ignore = async (length) => {
+					if (length > 1000) throw failure; // The skip over the Clusters
+					return ignore(length);
+				};
+				let thrown;
+				try {
+					await detectAv.detect(tokenizer);
+				} catch (error) {
+					thrown = error;
+				}
+				assert.strictEqual(thrown, failure);
+			});
+		}
+
+		it("truncated stream, cut off before the tracks", async () => {
+			const data = await readFile(getSamplePath("tracks-after-cluster.mkv"));
+			assert.isUndefined(
+				await fileTypeFromStream(new Blob([data.subarray(0, 300)]).stream(), {
+					customDetectors: [detectAv],
+				}),
+			);
+		});
+
+		// many-clusters.mkv holds only video, 200 Clusters, and a SeekHead that points to its Cues
+		it("uses the SeekHead index to skip Clusters", async () => {
+			const { type, skips } = await detectCountingSkips("many-clusters.mkv");
+			assert.deepEqual(type, { ext: "mkv", mime: "video/matroska" });
+			assert.isBelow(skips, 50, "Clusters should be skipped via the index");
+		});
+
+		// The same file, with its SeekHead replaced by a Void element
+		it("video (mkv) without SeekHead", async () => {
+			const { type, skips } = await detectCountingSkips(
+				"many-clusters-no-seekhead.mkv",
+			);
+			assert.deepEqual(type, { ext: "mkv", mime: "video/matroska" });
+			assert.isAtLeast(skips, 200, "expected to walk every Cluster");
+		});
+
+		// Tracks is stored after the first Cluster, and the SeekHead lists Cues before Tracks
+		it("does not skip Tracks stored after a Cluster", async () => {
+			const { type, skips } = await detectCountingSkips(
+				"tracks-after-cluster.mkv",
+			);
+			assert.deepEqual(type, { ext: "mkv", mime: "video/matroska" });
+			assert.isBelow(skips, 50, "Clusters should be skipped via the index");
+		});
 	});
 
 	describe("WebM", () => {

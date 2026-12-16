@@ -1,4 +1,9 @@
-import { parseFromTokenizer, TrackType } from "music-metadata";
+import {
+	type IFormat,
+	parseFromTokenizer,
+	TrackType,
+	UnexpectedFileContentError,
+} from "music-metadata";
 import type { Detector } from "file-type";
 import type { ITokenizer } from "strtok3"; // ToDo: export from file-type
 
@@ -7,6 +12,7 @@ const parserOptions = {
 	includeChapters: false,
 	skipCovers: true,
 	skipPostHeaders: true,
+	mkvUseIndex: true,
 };
 
 function matchesHeader(data: Uint8Array, header: Uint8Array | number[]) {
@@ -20,6 +26,39 @@ function matchesHeader(data: Uint8Array, header: Uint8Array | number[]) {
 function stringMatchesHeader(data: Uint8Array, header: string) {
 	const expected = new TextEncoder().encode(header);
 	return matchesHeader(data, expected);
+}
+
+/**
+ * Read the format of a Matroska / WebM file, up to the point where its tracks are known.
+ */
+async function readMatroskaFormat(
+	tokenizer: ITokenizer,
+): Promise<IFormat | undefined> {
+	let format: IFormat | undefined;
+	const hasTracks = () => !!format?.trackInfo.length;
+	const tracksAreKnown = new Error("Tracks are known");
+	try {
+		await parseFromTokenizer(tokenizer, {
+			...parserOptions,
+			observer: ({ metadata }) => {
+				format = metadata.format;
+				if (hasTracks()) {
+					// Cancel parsing, without aborting the tokenizer, which belongs to the caller
+					throw tracksAreKnown;
+				}
+			},
+		});
+	} catch (error) {
+		// Once the tracks are known, the rest of the file is irrelevant, such as it being truncated.
+		// The observer is not triggered by a video track, so a file with only video may be read further.
+		// Other errors, such as an aborted or failed read, are for the caller.
+		const endsEarly =
+			error === tracksAreKnown ||
+			error instanceof UnexpectedFileContentError ||
+			(error instanceof Error && error.name === "EndOfStreamError");
+		if (!endsEarly || !hasTracks()) throw error;
+	}
+	return format;
 }
 
 export const detectAv: Detector = {
@@ -68,10 +107,13 @@ export const detectAv: Detector = {
 		}
 
 		if (matchesHeader(buffer, [0x1a, 0x45, 0xdf, 0xa3])) {
-			const { format } = await parseFromTokenizer(tokenizer, parserOptions);
-			switch (format.container) {
+			const format = await readMatroskaFormat(tokenizer);
+			const hasVideo = format?.trackInfo.some(
+				(track) => track.type === TrackType.video,
+			);
+			switch (format?.container) {
 				case "EBML/matroska":
-					return format.hasVideo
+					return hasVideo
 						? {
 								ext: "mkv",
 								mime: "video/matroska",
@@ -81,7 +123,7 @@ export const detectAv: Detector = {
 								mime: "audio/matroska",
 							};
 				case "EBML/webm":
-					return format.hasVideo
+					return hasVideo
 						? {
 								ext: "webm",
 								mime: "video/webm",
