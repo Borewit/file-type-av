@@ -29,36 +29,46 @@ function stringMatchesHeader(data: Uint8Array, header: string) {
 }
 
 /**
- * Read the format of a Matroska / WebM file, up to the point where its tracks are known.
+ * Read the format of a media file, up to the point where it is sufficient to determine the type.
+ * @param isSufficient Whether the format read so far is sufficient
  */
-async function readMatroskaFormat(
+async function readFormat(
 	tokenizer: ITokenizer,
-): Promise<IFormat | undefined> {
-	let format: IFormat | undefined;
-	const hasTracks = () => !!format?.trackInfo.length;
-	const tracksAreKnown = new Error("Tracks are known");
+	isSufficient: (format: IFormat) => boolean,
+): Promise<IFormat> {
+	let partial: IFormat | undefined;
+	const formatIsSufficient = new Error("Format is sufficient");
 	try {
-		await parseFromTokenizer(tokenizer, {
+		const { format } = await parseFromTokenizer(tokenizer, {
 			...parserOptions,
 			observer: ({ metadata }) => {
-				format = metadata.format;
-				if (hasTracks()) {
+				partial = metadata.format;
+				if (isSufficient(partial)) {
 					// Cancel parsing, without aborting the tokenizer, which belongs to the caller
-					throw tracksAreKnown;
+					throw formatIsSufficient;
 				}
 			},
 		});
+		return format;
 	} catch (error) {
-		// Once the tracks are known, the rest of the file is irrelevant, such as it being truncated.
-		// The observer is not triggered by a video track, so a file with only video may be read further.
+		// Once the type is known, the rest of the file is irrelevant, such as it being truncated.
+		// The observer is not triggered by every change, so check again.
 		// Other errors, such as an aborted or failed read, are for the caller.
 		const endsEarly =
-			error === tracksAreKnown ||
+			error === formatIsSufficient ||
 			error instanceof UnexpectedFileContentError ||
 			(error instanceof Error && error.name === "EndOfStreamError");
-		if (!endsEarly || !hasTracks()) throw error;
+		if (endsEarly && partial && isSufficient(partial)) return partial;
+		throw error;
 	}
-	return format;
+}
+
+function hasTracks(format: IFormat): boolean {
+	return format.trackInfo.length > 0;
+}
+
+function hasTrack(format: IFormat, type: TrackType): boolean {
+	return format.trackInfo.some((track) => track.type === type);
 }
 
 export const detectAv: Detector = {
@@ -76,8 +86,8 @@ export const detectAv: Detector = {
 				],
 			)
 		) {
-			const { format } = await parseFromTokenizer(tokenizer, parserOptions);
-			if (format.hasVideo) {
+			const format = await readFormat(tokenizer, hasTracks);
+			if (hasTrack(format, TrackType.video)) {
 				const hasWindowsMediaVideo = format.trackInfo?.some(
 					(track) =>
 						track.type === TrackType.video &&
@@ -89,7 +99,7 @@ export const detectAv: Detector = {
 				};
 			}
 
-			if (format.hasAudio) {
+			if (hasTrack(format, TrackType.audio)) {
 				const hasWindowsMediaAudio = format.trackInfo?.some(
 					(track) =>
 						track.type === TrackType.audio &&
@@ -107,11 +117,9 @@ export const detectAv: Detector = {
 		}
 
 		if (matchesHeader(buffer, [0x1a, 0x45, 0xdf, 0xa3])) {
-			const format = await readMatroskaFormat(tokenizer);
-			const hasVideo = format?.trackInfo.some(
-				(track) => track.type === TrackType.video,
-			);
-			switch (format?.container) {
+			const format = await readFormat(tokenizer, hasTracks);
+			const hasVideo = hasTrack(format, TrackType.video);
+			switch (format.container) {
 				case "EBML/matroska":
 					return hasVideo
 						? {
@@ -136,7 +144,10 @@ export const detectAv: Detector = {
 		}
 
 		if (stringMatchesHeader(buffer.subarray(4), "ftyp")) {
-			const { format } = await parseFromTokenizer(tokenizer, parserOptions);
+			const format = await readFormat(
+				tokenizer,
+				({ hasVideo }) => hasVideo !== undefined,
+			);
 			return format.hasVideo
 				? {
 						ext: "mp4",
@@ -149,7 +160,8 @@ export const detectAv: Detector = {
 		}
 
 		if (stringMatchesHeader(buffer, "OggS")) {
-			const { format } = await parseFromTokenizer(tokenizer, parserOptions);
+			// Audio may be followed by video, so only video is conclusive
+			const format = await readFormat(tokenizer, ({ hasVideo }) => !!hasVideo);
 
 			if (format.hasVideo) {
 				return {

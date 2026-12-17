@@ -333,5 +333,13 @@ describe("AV Detector", () => {
 			assert.strictEqual(type.ext, "ogv");
 			assert.strictEqual(type.mime, "video/ogg");
 		});
+
+		it("stops reading once a video stream is found", async () => {
+			const data = await readFile(getSamplePath("short.ogv"));
+			const tokenizer = fromBuffer(data);
+			const type = await detectAv.detect(tokenizer);
+			assert.deepEqual(type, { ext: "ogv", mime: "video/ogg" });
+			assert.isBelow(tokenizer.position, 1024);
+		});
 	});
 });
