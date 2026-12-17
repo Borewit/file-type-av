@@ -29,6 +29,11 @@ const fileType = await fileTypeFromFile("example.mka", {
 console.log(JSON.stringify(fileType, null, 2));
 ```
 
+### Provide the complete file
+
+The plugin reads the track information, which can be anywhere in the file.
+Provide the complete file: detection of a truncated file, or of only its first bytes, may fail.
+
 ---
 
 ## Supported Media Formats
