@@ -135,6 +135,57 @@ describe("AV Detector", () => {
 			assert.deepEqual(type, { ext: "mkv", mime: "video/matroska" });
 			assert.isBelow(skips, 50, "Clusters should be skipped via the index");
 		});
+
+		// RFC 9559, section 6.3: the second SeekHead only refers to Clusters, the first one to all other elements
+		it("does not skip Tracks listed in the first of two SeekHeads", async () => {
+			const element = (id, ...parts) => {
+				const body = Buffer.concat(parts);
+				return Buffer.concat([
+					Buffer.from(id, "hex"),
+					Buffer.from([0x40 | (body.length >> 8), body.length & 0xff]),
+					body,
+				]);
+			};
+			const seekHead = (id, position) =>
+				element(
+					"114d9b74",
+					element(
+						"4dbb",
+						element("53ab", Buffer.from(id, "hex")),
+						element("53ac", Buffer.from([position])),
+					),
+				);
+			const track = (number, type, codec) =>
+				element(
+					"ae",
+					element("d7", Buffer.from([number])),
+					element("83", Buffer.from([type])),
+					element("86", Buffer.from(codec)),
+				);
+
+			const cluster = element("1f43b675", element("e7", Buffer.from([0])));
+			const tracks = element(
+				"1654ae6b",
+				track(1, 1, "V_VP8"),
+				track(2, 2, "A_OPUS"),
+			);
+			const tracksAt = 2 * seekHead("1654ae6b", 0).length + cluster.length;
+			const file = Buffer.concat([
+				element("1a45dfa3", element("4282", Buffer.from("matroska"))),
+				element(
+					"18538067",
+					seekHead("1654ae6b", tracksAt),
+					seekHead("1f43b675", tracksAt + tracks.length),
+					cluster,
+					tracks,
+					cluster,
+				),
+			]);
+			assert.deepEqual(await detectAv.detect(fromBuffer(file)), {
+				ext: "mkv",
+				mime: "video/matroska",
+			});
+		});
 	});
 
 	describe("WebM", () => {

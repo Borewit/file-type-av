@@ -39,7 +39,7 @@
 		"lib/**/*.d.ts"
 	],
 	"dependencies": {
-		"music-metadata": "^13.6.1"
+		"music-metadata": "^13.6.2"
 	},
 	"keywords": [
 		"mime",
