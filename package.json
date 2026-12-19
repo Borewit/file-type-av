@@ -17,7 +17,8 @@
 		"build": "npm run clean && npm run compile",
 		"test": "mocha",
 		"prepublishOnly": "npm run build",
-		"biome:migrate": "biome migrate --write"
+		"biome:migrate": "biome migrate --write",
+		"update:biome": "npm install --save-dev --save-exact @biomejs/biome@latest && npm run biome:migrate"
 	},
 	"author": {
 		"name": "Borewit",
@@ -25,7 +26,7 @@
 	},
 	"license": "MIT",
 	"devDependencies": {
-		"@biomejs/biome": "2.6.9",
+		"@biomejs/biome": "2.6.11",
 		"@types/node": "^26.6.5",
 		"chai": "^6.3.0",
 		"del-cli": "^8.0.1",
