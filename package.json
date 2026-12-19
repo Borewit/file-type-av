@@ -18,7 +18,7 @@
 		"test": "mocha",
 		"prepublishOnly": "npm run build",
 		"biome:migrate": "biome migrate --write",
-		"update:biome": "npm install --save-dev --save-exact @biomejs/biome@latest && npm run biome:migrate"
+		"update:biome": "npm install --save-dev --save-exact --include=dev @biomejs/biome@latest && npm run biome:migrate"
 	},
 	"author": {
 		"name": "Borewit",
