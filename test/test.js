@@ -54,15 +54,31 @@ describe("AV Detector", () => {
 			return { type, skips, position: tokenizer.position };
 		}
 
+		/**
+		 * Offset of the first Cluster element.
+		 * Its ID also occurs as SeekID in a SeekHead, where it follows the SeekID header 0x53ab 0x84.
+		 */
+		function firstClusterOffset(data) {
+			const id = Buffer.from("1f43b675", "hex");
+			for (let i = data.indexOf(id); i >= 0; i = data.indexOf(id, i + 1)) {
+				if (!(data[i - 2] === 0xab && data[i - 1] === 0x84)) return i;
+			}
+			return -1;
+		}
+
 		for (const filename of [
 			"SampleVideo_360x240_1mb.mkv", // audio and video
 			"many-clusters.mkv", // only video
 			"many-clusters-no-seekhead.mkv", // only video, without SeekHead
 		]) {
 			it(`stops reading once the tracks are known: ${filename}`, async () => {
+				const cluster = firstClusterOffset(
+					await readFile(getSamplePath(filename)),
+				);
+				assert.isAbove(cluster, 0);
 				const { type, position } = await detectCountingSkips(filename);
 				assert.deepEqual(type, { ext: "mkv", mime: "video/matroska" });
-				assert.isBelow(position, 1024, "should not read any Cluster");
+				assert.isAtMost(position, cluster, "should not read any Cluster");
 			});
 		}
 
@@ -228,9 +244,17 @@ describe("AV Detector", () => {
 			["fragmented.m4a", "m4a", "audio/mp4"],
 		]) {
 			it(`stops reading after the moov box: ${filename}`, async () => {
-				const tokenizer = fromBuffer(await readFile(getSamplePath(filename)));
+				const data = await readFile(getSamplePath(filename));
+				// The box header: 4 bytes size, then the type
+				const firstFragment = data.indexOf("moof") - 4;
+				assert.isAbove(firstFragment, 0);
+				const tokenizer = fromBuffer(data);
 				assert.deepEqual(await detectAv.detect(tokenizer), { ext, mime });
-				assert.isBelow(tokenizer.position, 2048, "should not read fragments");
+				assert.isAtMost(
+					tokenizer.position,
+					firstFragment,
+					"should not read fragments",
+				);
 			});
 		}
 	});
