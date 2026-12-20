@@ -67,6 +67,14 @@ function hasTracks(format: IFormat): boolean {
 	return format.trackInfo.length > 0;
 }
 
+/**
+ * Whether it is known if there is video.
+ * For MP4 and Matroska, music-metadata sets this once the tracks are read.
+ */
+function knowsVideo({ hasVideo }: IFormat): boolean {
+	return hasVideo !== undefined;
+}
+
 function hasTrack(format: IFormat, type: TrackType): boolean {
 	return format.trackInfo.some((track) => track.type === type);
 }
@@ -117,7 +125,7 @@ export const detectAv: Detector = {
 		}
 
 		if (matchesHeader(buffer, [0x1a, 0x45, 0xdf, 0xa3])) {
-			const format = await readFormat(tokenizer, hasTracks);
+			const format = await readFormat(tokenizer, knowsVideo);
 			const hasVideo = hasTrack(format, TrackType.video);
 			switch (format.container) {
 				case "EBML/matroska":
@@ -144,10 +152,7 @@ export const detectAv: Detector = {
 		}
 
 		if (stringMatchesHeader(buffer.subarray(4), "ftyp")) {
-			const format = await readFormat(
-				tokenizer,
-				({ hasVideo }) => hasVideo !== undefined,
-			);
+			const format = await readFormat(tokenizer, knowsVideo);
 			return format.hasVideo
 				? {
 						ext: "mp4",

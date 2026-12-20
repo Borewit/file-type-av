@@ -40,8 +40,7 @@ describe("AV Detector", () => {
 
 		/**
 		 * Run the detector on a file and count how often the tokenizer skips data.
-		 * Without the SeekHead index, every Cluster costs a skip.
-		 * The index matters for files with only video: others are done once the tracks are read.
+		 * Without the SeekHead index, every Cluster before Tracks costs a skip.
 		 */
 		async function detectCountingSkips(filename) {
 			const tokenizer = fromBuffer(await readFile(getSamplePath(filename)));
@@ -55,13 +54,17 @@ describe("AV Detector", () => {
 			return { type, skips, position: tokenizer.position };
 		}
 
-		it("stops reading once the tracks are known", async () => {
-			const { type, position } = await detectCountingSkips(
-				"SampleVideo_360x240_1mb.mkv",
-			);
-			assert.deepEqual(type, { ext: "mkv", mime: "video/matroska" });
-			assert.isBelow(position, 1024, "should not read any Cluster");
-		});
+		for (const filename of [
+			"SampleVideo_360x240_1mb.mkv", // audio and video
+			"many-clusters.mkv", // only video
+			"many-clusters-no-seekhead.mkv", // only video, without SeekHead
+		]) {
+			it(`stops reading once the tracks are known: ${filename}`, async () => {
+				const { type, position } = await detectCountingSkips(filename);
+				assert.deepEqual(type, { ext: "mkv", mime: "video/matroska" });
+				assert.isBelow(position, 1024, "should not read any Cluster");
+			});
+		}
 
 		// Cut off halfway, so the SeekHead points past the end of the data
 		for (const filename of [
@@ -80,16 +83,16 @@ describe("AV Detector", () => {
 			});
 		}
 
-		// many-clusters.mkv has only video, so it is read further after the tracks
+		// tracks-after-cluster.mkv stores Tracks after the first Cluster
 		for (const name of ["AbortError", "Error"]) {
-			it(`rejects when reading fails after the tracks: ${name}`, async () => {
+			it(`rejects when reading fails before the tracks: ${name}`, async () => {
 				const tokenizer = fromBuffer(
-					await readFile(getSamplePath("many-clusters.mkv")),
+					await readFile(getSamplePath("tracks-after-cluster.mkv")),
 				);
 				const failure = Object.assign(new Error("Read failed"), { name });
 				const ignore = tokenizer.ignore.bind(tokenizer);
 				tokenizer.ignore = async (length) => {
-					if (length > 1000) throw failure; // The skip over the Clusters
+					if (length > 100) throw failure; // The skip over the first Cluster
 					return ignore(length);
 				};
 				let thrown;
@@ -109,22 +112,6 @@ describe("AV Detector", () => {
 					customDetectors: [detectAv],
 				}),
 			);
-		});
-
-		// many-clusters.mkv holds only video, 200 Clusters, and a SeekHead that points to its Cues
-		it("uses the SeekHead index to skip Clusters", async () => {
-			const { type, skips } = await detectCountingSkips("many-clusters.mkv");
-			assert.deepEqual(type, { ext: "mkv", mime: "video/matroska" });
-			assert.isBelow(skips, 50, "Clusters should be skipped via the index");
-		});
-
-		// The same file, with its SeekHead replaced by a Void element
-		it("video (mkv) without SeekHead", async () => {
-			const { type, skips } = await detectCountingSkips(
-				"many-clusters-no-seekhead.mkv",
-			);
-			assert.deepEqual(type, { ext: "mkv", mime: "video/matroska" });
-			assert.isAtLeast(skips, 200, "expected to walk every Cluster");
 		});
 
 		// Tracks is stored after the first Cluster, and the SeekHead lists Cues before Tracks
@@ -234,6 +221,18 @@ describe("AV Detector", () => {
 			assert.strictEqual(type.ext, "mp4");
 			assert.strictEqual(type.mime, "video/mp4");
 		});
+
+		// Fragmented: the moov box comes first, the media data follows in fragments
+		for (const [filename, ext, mime] of [
+			["fragmented.mp4", "mp4", "video/mp4"],
+			["fragmented.m4a", "m4a", "audio/mp4"],
+		]) {
+			it(`stops reading after the moov box: ${filename}`, async () => {
+				const tokenizer = fromBuffer(await readFile(getSamplePath(filename)));
+				assert.deepEqual(await detectAv.detect(tokenizer), { ext, mime });
+				assert.isBelow(tokenizer.position, 2048, "should not read fragments");
+			});
+		}
 	});
 
 	describe("Windows Media File", () => {
