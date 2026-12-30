@@ -321,6 +321,7 @@ describe("AV Detector", () => {
 			["audio-only.avi", "audio/vnd.avi"],
 			["video-audio.avi", "video/vnd.avi"],
 			["video-only.avi", "video/vnd.avi"],
+			["audio-first.avi", "video/vnd.avi"], // the audio stream comes before the video
 		]) {
 			it(filename, async () => {
 				const type = await fileTypeFromFile(getSamplePath(filename), {
