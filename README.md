@@ -71,6 +71,11 @@ codecs use `.wma` or `.wmv`; other codecs retain `.asf`.
 - `video/x-ms-asf` – `.asf` (other video codecs)
 - `application/vnd.ms-asf` – `.asf` (no audio or video tracks)
 
+### AVI
+
+- `audio/vnd.avi` – `.avi` (only audio)
+- `video/vnd.avi` – `.avi`
+
 ---
 
 ## License
