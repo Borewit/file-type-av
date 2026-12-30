@@ -151,6 +151,25 @@ export const detectAv: Detector = {
 			}
 		}
 
+		// RIFF is also used by WAV and others, so check the form type too
+		if (
+			stringMatchesHeader(buffer, "RIFF") &&
+			stringMatchesHeader(buffer.subarray(8), "AVI ")
+		) {
+			// The hdrl list holds the headers of all streams, and comes before the media data
+			const format = await readFormat(tokenizer, hasTracks);
+			return !hasTrack(format, TrackType.video) &&
+				hasTrack(format, TrackType.audio)
+				? {
+						ext: "avi",
+						mime: "audio/vnd.avi",
+					}
+				: {
+						ext: "avi",
+						mime: "video/vnd.avi",
+					};
+		}
+
 		if (stringMatchesHeader(buffer.subarray(4), "ftyp")) {
 			const format = await readFormat(tokenizer, knowsVideo);
 			return format.hasVideo

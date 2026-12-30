@@ -316,6 +316,44 @@ describe("AV Detector", () => {
 		}
 	});
 
+	describe("AVI", () => {
+		for (const [filename, mime] of [
+			["audio-only.avi", "audio/vnd.avi"],
+			["video-audio.avi", "video/vnd.avi"],
+			["video-only.avi", "video/vnd.avi"],
+		]) {
+			it(filename, async () => {
+				const type = await fileTypeFromFile(getSamplePath(filename), {
+					customDetectors: [detectAv],
+				});
+				assert.deepEqual(type, { ext: "avi", mime });
+			});
+
+			it(`stops reading before the media data: ${filename}`, async () => {
+				const data = await readFile(getSamplePath(filename));
+				// The media data is in the LIST chunk of type movi, after the stream headers
+				const media = data.indexOf("movi");
+				assert.isAbove(media, 0);
+				const tokenizer = fromBuffer(data);
+				assert.deepEqual(await detectAv.detect(tokenizer), {
+					ext: "avi",
+					mime,
+				});
+				assert.isBelow(tokenizer.position, media, "should not read movi");
+			});
+		}
+
+		it("leaves WAV to file-type", async () => {
+			const wav = Buffer.alloc(44);
+			wav.write("RIFF", 0);
+			wav.writeUInt32LE(36, 4);
+			wav.write("WAVE", 8);
+			const tokenizer = fromBuffer(wav);
+			assert.isUndefined(await detectAv.detect(tokenizer));
+			assert.strictEqual(tokenizer.position, 0, "should not read");
+		});
+	});
+
 	describe("Ogg", () => {
 		it("audio (ogg/Vorbis)", async () => {
 			const type = await fileTypeFromFile(getSamplePath("audio.vorbis.ogg"), {
