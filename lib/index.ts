@@ -135,28 +135,32 @@ export const detectAv: Detector = {
 		}
 
 		if (matchesHeader(buffer, [0x1a, 0x45, 0xdf, 0xa3])) {
-			const format = await readFormat(tokenizer, knowsVideo);
-			const hasVideo = hasTrack(format, TrackType.video);
-			switch (format.container) {
+			const { container, hasAudio, hasVideo } = await readFormat(
+				tokenizer,
+				knowsVideo,
+			);
+			// Without any track, the file is not taken as audio, as file-type does
+			const onlyAudio = hasAudio && !hasVideo;
+			switch (container) {
 				case "EBML/matroska":
-					return hasVideo
+					return onlyAudio
 						? {
-								ext: "mkv",
-								mime: "video/matroska",
-							}
-						: {
 								ext: "mka",
 								mime: "audio/matroska",
+							}
+						: {
+								ext: "mkv",
+								mime: "video/matroska",
 							};
 				case "EBML/webm":
-					return hasVideo
+					return onlyAudio
 						? {
 								ext: "webm",
-								mime: "video/webm",
+								mime: "audio/webm",
 							}
 						: {
 								ext: "webm",
-								mime: "audio/webm",
+								mime: "video/webm",
 							};
 			}
 		}

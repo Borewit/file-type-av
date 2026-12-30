@@ -139,16 +139,40 @@ describe("AV Detector", () => {
 			assert.isBelow(skips, 50, "Clusters should be skipped via the index");
 		});
 
+		/** An EBML element, with a 2-byte size */
+		const element = (id, ...parts) => {
+			const body = Buffer.concat(parts);
+			return Buffer.concat([
+				Buffer.from(id, "hex"),
+				Buffer.from([0x40 | (body.length >> 8), body.length & 0xff]),
+				body,
+			]);
+		};
+
+		// Without a Tracks element, only a Cluster in the Segment
+		for (const [docType, ext, mime] of [
+			["matroska", "mkv", "video/matroska"],
+			["webm", "webm", "video/webm"],
+		]) {
+			it(`without any track, as file-type: ${docType}`, async () => {
+				const file = Buffer.concat([
+					element("1a45dfa3", element("4282", Buffer.from(docType))),
+					element(
+						"18538067",
+						element("1f43b675", element("e7", Buffer.from([0]))),
+					),
+				]);
+				const options = { customDetectors: [detectAv] };
+				assert.deepEqual(await fileTypeFromBuffer(file), { ext, mime });
+				assert.deepEqual(await fileTypeFromBuffer(file, options), {
+					ext,
+					mime,
+				});
+			});
+		}
+
 		// RFC 9559, section 6.3: the second SeekHead only refers to Clusters, the first one to all other elements
 		it("does not skip Tracks listed in the first of two SeekHeads", async () => {
-			const element = (id, ...parts) => {
-				const body = Buffer.concat(parts);
-				return Buffer.concat([
-					Buffer.from(id, "hex"),
-					Buffer.from([0x40 | (body.length >> 8), body.length & 0xff]),
-					body,
-				]);
-			};
 			const seekHead = (id, position) =>
 				element(
 					"114d9b74",
