@@ -238,6 +238,22 @@ describe("AV Detector", () => {
 			assert.strictEqual(type.mime, "video/mp4");
 		});
 
+		// Only the ftyp box, as in a DASH initialization stub, or followed by zeros
+		for (const padding of [0, 4000]) {
+			it(`without any track, as file-type: ftyp and ${padding} zeros`, async () => {
+				const data = await readFile(
+					getSamplePath("SampleVideo_360x240_1mb.mp4"),
+				);
+				const ftyp = data.subarray(0, data.readUInt32BE(0));
+				assert.strictEqual(ftyp.toString("latin1", 4, 8), "ftyp");
+				const file = Buffer.concat([ftyp, Buffer.alloc(padding)]);
+				const options = { customDetectors: [detectAv] };
+				const expected = { ext: "mp4", mime: "video/mp4" };
+				assert.deepEqual(await fileTypeFromBuffer(file), expected);
+				assert.deepEqual(await fileTypeFromBuffer(file, options), expected);
+			});
+		}
+
 		// Fragmented: the moov box comes first, the media data follows in fragments
 		for (const [filename, ext, mime] of [
 			["fragmented.mp4", "mp4", "video/mp4"],
