@@ -79,6 +79,16 @@ function hasTrack(format: IFormat, type: TrackType): boolean {
 	return format.trackInfo.some((track) => track.type === type);
 }
 
+/**
+ * Whether there is audio and no video.
+ * Without any track, the file is not taken as audio, as file-type does.
+ */
+function hasOnlyAudio(format: IFormat): boolean {
+	return (
+		hasTrack(format, TrackType.audio) && !hasTrack(format, TrackType.video)
+	);
+}
+
 export const detectAv: Detector = {
 	id: "av",
 	detect: async (tokenizer: ITokenizer) => {
@@ -158,8 +168,7 @@ export const detectAv: Detector = {
 		) {
 			// The hdrl list holds the headers of all streams, and comes before the media data
 			const format = await readFormat(tokenizer, hasTracks);
-			return !hasTrack(format, TrackType.video) &&
-				hasTrack(format, TrackType.audio)
+			return hasOnlyAudio(format)
 				? {
 						ext: "avi",
 						mime: "audio/vnd.avi",
@@ -171,15 +180,17 @@ export const detectAv: Detector = {
 		}
 
 		if (stringMatchesHeader(buffer.subarray(4), "ftyp")) {
-			const format = await readFormat(tokenizer, knowsVideo);
-			return format.hasVideo
+			// Set together, once the tracks are read; the track list may still be incomplete then
+			const { hasAudio, hasVideo } = await readFormat(tokenizer, knowsVideo);
+			// Without any track, the file is not taken as audio, as file-type does
+			return hasAudio && !hasVideo
 				? {
-						ext: "mp4",
-						mime: "video/mp4",
-					}
-				: {
 						ext: "m4a",
 						mime: "audio/mp4",
+					}
+				: {
+						ext: "mp4",
+						mime: "video/mp4",
 					};
 		}
 
