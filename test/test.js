@@ -171,6 +171,15 @@ describe("AV Detector", () => {
 			});
 		}
 
+		// Only the EBML header, without a Segment, as in a test of fastmcp
+		it("without a Segment, as file-type: webm", async () => {
+			const file = element("1a45dfa3", element("4282", Buffer.from("webm")));
+			const options = { customDetectors: [detectAv] };
+			const expected = { ext: "webm", mime: "video/webm" };
+			assert.deepEqual(await fileTypeFromBuffer(file), expected);
+			assert.deepEqual(await fileTypeFromBuffer(file, options), expected);
+		});
+
 		// RFC 9559, section 6.3: the second SeekHead only refers to Clusters, the first one to all other elements
 		it("does not skip Tracks listed in the first of two SeekHeads", async () => {
 			const seekHead = (id, position) =>
