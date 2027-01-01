@@ -32,7 +32,13 @@ console.log(JSON.stringify(fileType, null, 2));
 ### Provide the complete file
 
 The plugin reads the track information, which can be anywhere in the file.
-Provide the complete file: detection of a truncated file, or of only its first bytes, may fail.
+Provide the complete file: a truncated file, or only its first bytes, may give no type.
+
+### Broken files
+
+For a broken or unsupported file, the plugin returns no type instead of throwing, so `file-type` does not fail.
+Note that `file-type` does not try its own detection after that, because the plugin has already read from the file.
+An aborted or failed read of the source is still passed on as an error.
 
 ---
 
