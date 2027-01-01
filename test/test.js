@@ -404,6 +404,35 @@ describe("AV Detector", () => {
 		});
 	});
 
+	// A broken file must not make file-type fail: the detector returns undefined instead of throwing
+	describe("Broken or unsupported content", () => {
+		for (const [name, getData] of [
+			// From the fixtures of file-type
+			["MP4 with a short ftyp box (fixture.3g2)", "fixture.3g2"],
+			[
+				"MP4 with a truncated ftyp box (fixture-isomv2.mp4)",
+				"fixture-isomv2.mp4",
+			],
+			["truncated MP4 (fixture-mp4v2.mp4)", "fixture-mp4v2.mp4"],
+			["truncated MP4 (fixture-isom.mp4)", "fixture-isom.mp4"],
+			["corrupt Matroska (fixture-corrupt.mkv)", "fixture-corrupt.mkv"],
+			// From the samples of music-metadata
+			["ASF with a header object of size 0 (CWE-835.wma)", "CWE-835.wma"],
+			// From a test of fastmcp: an ftyp box with only the major brand
+			["MP4 ftyp box of 12 bytes", Buffer.from("AAAADGZ0eXBpc29t", "base64")],
+		]) {
+			it(name, async () => {
+				const data =
+					typeof getData === "string"
+						? await readFile(getSamplePath(getData))
+						: getData;
+				assert.isUndefined(await detectAv.detect(fromBuffer(data)));
+				// Does not throw through file-type either
+				await fileTypeFromBuffer(data, { customDetectors: [detectAv] });
+			});
+		}
+	});
+
 	describe("Ogg", () => {
 		it("audio (ogg/Vorbis)", async () => {
 			const type = await fileTypeFromFile(getSamplePath("audio.vorbis.ogg"), {
