@@ -1,6 +1,6 @@
 {
 	"name": "@file-type/av",
-	"version": "1.0.1",
+	"version": "1.0.2",
 	"description": "file-type plugin for improved audio / video type detection",
 	"type": "module",
 	"engines": {
