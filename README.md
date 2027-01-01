@@ -37,7 +37,7 @@ Provide the complete file: a truncated file, or only its first bytes, may give n
 ### Broken files
 
 For a broken or unsupported file, the plugin returns no type instead of throwing, so `file-type` does not fail.
-Note that `file-type` does not try its own detection after that, because the plugin has already read from the file.
+If the plugin has read from the file by then, `file-type` does not try its own detection after that, so the file gets no type at all.
 An aborted or failed read of the source is still passed on as an error.
 
 ---
